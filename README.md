@@ -1,16 +1,12 @@
-# aws_stuff
+baseline setup for my aws org
 
-The baseline setup for my personal AWS organization, written as CloudFormation.
+- **Guardrails:** limits regions, blocks root, stops accounts from leaving the org
+- **Sign-in:** admin role and read-only roles
+- **Cost alerts:** ...
+- **Audit log:** org trail
+- **Public access:** S3, external 
 
-It covers the boring but important things:
-
-- **Guardrails:** limits which regions can be used, blocks root in member accounts, and stops accounts from leaving the org
-- **Sign-in:** an admin role and a read-only role for every account
-- **Cost alerts:** an email when spending goes over a small monthly budget or does something odd
-- **Audit log:** a record of management activity across all accounts, kept in one place
-- **Public access:** S3 buckets can't be made public, and anything shared outside the org gets flagged
-
-## Using it
+## use
 
 Copy `local.mk.example` to `local.mk` and fill in your own values. Then:
 
@@ -21,4 +17,4 @@ make deploy-management DRY_RUN=1   # preview the changes
 make deploy-management             # deploy them
 ```
 
-Deploys go through `aws-cfnd`, a small personal wrapper around CloudFormation that isn't included here.
+uses [cfnd](https://github.com/samdixon/bin/blob/main/aws-cfnd)
