@@ -1,0 +1,35 @@
+AWSTemplateFormatVersion: "2010-09-09"
+
+Description: >-
+  Organization S3 policy enforcing all four S3 Block Public Access settings on
+  every account under its targets. Accounts cannot override it. Deploy in the
+  organization management account with S3_POLICY enabled on the organization
+  root (see enable_org_features.py).
+
+Parameters:
+  PolicyName:
+    Type: String
+    Default: block-s3-public-access
+    Description: Name of the S3 policy.
+
+  TargetIds:
+    Type: CommaDelimitedList
+    Description: Root, OU, and/or account IDs to attach the policy to.
+
+Resources:
+  BlockPublicAccess:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: !Ref PolicyName
+      Type: S3_POLICY
+      Description: Enforces S3 Block Public Access at the account level.
+      TargetIds: !Ref TargetIds
+      Content:
+        s3_attributes:
+          public_access_block_configuration:
+            "@@assign": all
+
+Outputs:
+  PolicyId:
+    Description: ID of the created S3 policy.
+    Value: !Ref BlockPublicAccess

@@ -1,0 +1,8 @@
+# Copy to local.mk (gitignored) and fill in.
+MGMT_ACCOUNT_ID    := 111111111111
+ORG_ID             := o-xxxxxxxxxx
+ORG_ROOT_ID        := r-xxxx
+NOTIFICATION_EMAIL := you@example.com
+SSO_INSTANCE_ARN   := arn:aws:sso:::instance/ssoins-xxxxxxxxxxxxxxxx
+SSO_GROUP_ID       := 00000000-0000-0000-0000-000000000000
+SSO_ACCOUNT_IDS    := 111111111111,222222222222

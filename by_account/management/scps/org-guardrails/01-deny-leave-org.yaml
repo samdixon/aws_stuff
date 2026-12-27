@@ -1,0 +1,7 @@
+# Prevents member accounts from leaving the organization or self-closing.
+Sid: DenyLeaveOrganization
+Effect: Deny
+Action:
+  - organizations:LeaveOrganization
+  - account:CloseAccount
+Resource: "*"

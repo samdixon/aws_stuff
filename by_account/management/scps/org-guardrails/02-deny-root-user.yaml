@@ -1,0 +1,12 @@
+# Denies all actions taken by the root user of member accounts.
+# This deliberately includes central root sessions from STS AssumeRoot, which
+# present the same principal ARN: using root at all requires detaching this
+# policy or removing this statement first. Until then, the root credential audit
+# in enable_org_features.py reports AccessDenied for every member account.
+Sid: DenyRootUser
+Effect: Deny
+Action: "*"
+Resource: "*"
+Condition:
+  StringLike:
+    aws:PrincipalArn: "arn:*:iam::*:root"

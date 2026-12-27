@@ -1,0 +1,38 @@
+# Denies actions outside HomeRegions (exempting global services and Bedrock),
+# and restricts Bedrock to BedrockRegions.
+- Sid: DenyOutsideHomeRegions
+  Effect: Deny
+  # Global services are exempt: their endpoints report a fixed region
+  # (usually us-east-1) regardless of where the caller is, so a bare
+  # aws:RequestedRegion check would break them.
+  #
+  # Bedrock is exempt here and constrained by DenyBedrockOutsideUS below
+  # instead; a Deny statement takes a single condition, so the wider region
+  # set needs its own statement.
+  NotAction:
+    - "iam:*"
+    - "organizations:*"
+    - "sts:*"
+    - "cloudfront:*"
+    - "route53:*"
+    - "support:*"
+    - "budgets:*"
+    - "ce:*"
+    - "health:*"
+    - "waf:*"
+    - "bedrock:*"
+    - "bedrock-agentcore:*"
+  Resource: "*"
+  Condition:
+    StringNotEquals:
+      aws:RequestedRegion: !Ref HomeRegions
+
+- Sid: DenyBedrockOutsideUS
+  Effect: Deny
+  Action:
+    - "bedrock:*"
+    - "bedrock-agentcore:*"
+  Resource: "*"
+  Condition:
+    StringNotLike:
+      aws:RequestedRegion: !Ref BedrockRegions

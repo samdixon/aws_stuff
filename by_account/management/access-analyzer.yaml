@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: "2010-09-09"
+
+Description: >-
+  Organization-wide IAM Access Analyzer reporting resources shared outside the
+  organization. External access analysis is free. Analyzers are regional, so
+  deploy one copy per home region, in the organization management account.
+  Trusted access for access-analyzer.amazonaws.com must be enabled first (see
+  enable_org_features.py).
+
+Parameters:
+  AnalyzerName:
+    Type: String
+    Default: org-external-access
+    Description: Name of the analyzer.
+
+Resources:
+  ExternalAccessAnalyzer:
+    Type: AWS::AccessAnalyzer::Analyzer
+    Properties:
+      AnalyzerName: !Ref AnalyzerName
+      # ORGANIZATION is the free external access type. The *_UNUSED_ACCESS and
+      # *_INTERNAL_ACCESS types are billed.
+      Type: ORGANIZATION
+
+Outputs:
+  AnalyzerArn:
+    Description: ARN of the analyzer.
+    Value: !Ref ExternalAccessAnalyzer

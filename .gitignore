@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local Makefile overrides (profiles, emails, account-specific settings)
+local.mk
+
+# macOS
+.DS_Store

@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: "2010-09-09"
+
+Description: >-
+  Organizational units directly under the organization root. Account placement
+  is not managed here. Deploy in the organization management account.
+
+Parameters:
+  RootId:
+    Type: String
+    AllowedPattern: ^r-[0-9a-z]{4,32}$
+    Description: ID of the organization root.
+
+Resources:
+  ProdOu:
+    Type: AWS::Organizations::OrganizationalUnit
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: Prod
+      ParentId: !Ref RootId
+
+  DevOu:
+    Type: AWS::Organizations::OrganizationalUnit
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: Dev
+      ParentId: !Ref RootId

@@ -1,0 +1,169 @@
+AWSTemplateFormatVersion: "2010-09-09"
+
+Description: >-
+  Monthly cost budget and cost anomaly detection for the whole organization,
+  with alerts delivered by email through an SNS topic. Deploy in the organization
+  management account (the payer) in us-east-1.
+
+Parameters:
+  BudgetName:
+    Type: String
+    Default: org-monthly-cost
+    Description: Name of the monthly cost budget.
+
+  MonthlyLimitUsd:
+    Type: Number
+    Default: 3
+    MinValue: 1
+    Description: >-
+      Monthly spend limit in USD. Alert thresholds are percentages of this
+      value, so changing it rescales every alert.
+
+  AnomalyThresholdUsd:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: >-
+      Minimum total cost impact in USD before a detected anomaly is reported.
+
+  NotificationEmail:
+    Type: String
+    AllowedPattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+    Description: >-
+      Email address to receive the cost alerts. The subscription must be
+      confirmed from the link AWS emails after the stack is created.
+
+Resources:
+  CostAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      # DisplayName is used as the "From" name on the alert emails.
+      DisplayName: AWSCost
+
+  CostAlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref CostAlertTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowBudgetsPublish
+            Effect: Allow
+            Principal:
+              Service: budgets.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref CostAlertTopic
+            # Confused-deputy guard: only budgets belonging to this account may
+            # use the service principal to publish here.
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/*
+          - Sid: AllowCostAnomalyPublish
+            Effect: Allow
+            Principal:
+              Service: costalerts.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref CostAlertTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  EmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref CostAlertTopic
+      Protocol: email
+      Endpoint: !Ref NotificationEmail
+
+  MonthlyCostBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Ref BudgetName
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyLimitUsd
+          Unit: USD
+        # No CostFilters: an unfiltered budget in the payer account already
+        # covers every linked account in the organization.
+        CostTypes:
+          # Credits and refunds would offset the total and hide real usage,
+          # which defeats a tripwire meant to catch forgotten resources.
+          IncludeCredit: false
+          IncludeRefund: false
+          IncludeSubscription: true
+          IncludeTax: true
+          UseAmortized: false
+          UseBlended: false
+      # Each threshold fires at most once per month, so they escalate rather
+      # than repeat: a forecast warning first, then 1x, 2x and 4x the limit.
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref CostAlertTopic
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref CostAlertTopic
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 200
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref CostAlertTopic
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 400
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref CostAlertTopic
+
+  # In the payer account a SERVICE monitor covers every linked account.
+  ServiceAnomalyMonitor:
+    Type: AWS::CE::AnomalyMonitor
+    Properties:
+      MonitorName: org-services
+      MonitorType: DIMENSIONAL
+      MonitorDimension: SERVICE
+
+  AnomalySubscription:
+    Type: AWS::CE::AnomalySubscription
+    DependsOn: CostAlertTopicPolicy
+    Properties:
+      SubscriptionName: org-cost-anomalies
+      MonitorArnList:
+        - !Ref ServiceAnomalyMonitor
+      # SNS subscribers are only supported with IMMEDIATE.
+      Frequency: IMMEDIATE
+      Subscribers:
+        - Type: SNS
+          Address: !Ref CostAlertTopic
+      ThresholdExpression: !Sub >-
+        {"Dimensions": {"Key": "ANOMALY_TOTAL_IMPACT_ABSOLUTE",
+        "MatchOptions": ["GREATER_THAN_OR_EQUAL"],
+        "Values": ["${AnomalyThresholdUsd}"]}}
+
+Outputs:
+  TopicArn:
+    Description: ARN of the SNS topic carrying the cost alerts.
+    Value: !Ref CostAlertTopic
+  BudgetName:
+    Description: Name of the created monthly cost budget.
+    Value: !Ref MonthlyCostBudget

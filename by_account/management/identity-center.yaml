@@ -1,0 +1,98 @@
+AWSTemplateFormatVersion: "2010-09-09"
+
+# Provides Fn::ForEach, used to stamp out one assignment per account.
+Transform: AWS::LanguageExtensions
+
+Description: >-
+  IAM Identity Center permission sets (admin and read-only) and their account
+  assignments. Both are granted to one existing group, so members choose a role
+  per session. Deploy in the organization management account, in the Identity
+  Center home region. The instance, users and groups are managed outside this
+  stack.
+
+Parameters:
+  InstanceArn:
+    Type: String
+    AllowedPattern: ^arn:[a-z-]+:sso:::instance/(sso)?ins-[a-zA-Z0-9-.]{16}$
+    Description: ARN of the IAM Identity Center instance.
+
+  GroupId:
+    Type: String
+    AllowedPattern: ^([0-9a-f]{10}-)?[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$
+    Description: Identity Store group ID granted both permission sets.
+
+  AccountIds:
+    Type: CommaDelimitedList
+    Description: >-
+      Account IDs in which the group receives both permission sets. The IDs
+      form part of the assignment logical IDs, so reordering them is safe.
+
+  AdminSessionDuration:
+    Type: String
+    Default: PT4H
+    Description: Admin session length, as an ISO 8601 duration.
+
+  ReadOnlySessionDuration:
+    Type: String
+    Default: PT8H
+    Description: Read-only session length, as an ISO 8601 duration.
+
+Resources:
+  # The admin permission set and its assignments are retained on deletion:
+  # they are the way into every account, including the one that owns this stack.
+  AdminPermissionSet:
+    Type: AWS::SSO::PermissionSet
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      InstanceArn: !Ref InstanceArn
+      Name: AdministratorAccess
+      SessionDuration: !Ref AdminSessionDuration
+      ManagedPolicies:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess
+
+  ReadOnlyPermissionSet:
+    Type: AWS::SSO::PermissionSet
+    Properties:
+      InstanceArn: !Ref InstanceArn
+      Name: ReadOnlyAccess
+      Description: Read-only access to all services, including stored data.
+      SessionDuration: !Ref ReadOnlySessionDuration
+      ManagedPolicies:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/ReadOnlyAccess
+
+  Fn::ForEach::AdminAssignments:
+    - AccountId
+    - !Ref AccountIds
+    - AdminAssignment${AccountId}:
+        Type: AWS::SSO::Assignment
+        DeletionPolicy: Retain
+        UpdateReplacePolicy: Retain
+        Properties:
+          InstanceArn: !Ref InstanceArn
+          PermissionSetArn: !GetAtt AdminPermissionSet.PermissionSetArn
+          PrincipalType: GROUP
+          PrincipalId: !Ref GroupId
+          TargetType: AWS_ACCOUNT
+          TargetId: !Ref AccountId
+
+  Fn::ForEach::ReadOnlyAssignments:
+    - AccountId
+    - !Ref AccountIds
+    - ReadOnlyAssignment${AccountId}:
+        Type: AWS::SSO::Assignment
+        Properties:
+          InstanceArn: !Ref InstanceArn
+          PermissionSetArn: !GetAtt ReadOnlyPermissionSet.PermissionSetArn
+          PrincipalType: GROUP
+          PrincipalId: !Ref GroupId
+          TargetType: AWS_ACCOUNT
+          TargetId: !Ref AccountId
+
+Outputs:
+  AdminPermissionSetArn:
+    Description: ARN of the admin permission set.
+    Value: !GetAtt AdminPermissionSet.PermissionSetArn
+  ReadOnlyPermissionSetArn:
+    Description: ARN of the read-only permission set.
+    Value: !GetAtt ReadOnlyPermissionSet.PermissionSetArn

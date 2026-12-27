@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: "2010-09-09"
+
+Description: >-
+  Consolidated organization baseline Service Control Policy combining member
+  account guardrails (deny leave org / close account, deny member root user,
+  and region lock). Statements live in ./scps/org-guardrails/ and are inlined
+  at deploy time by aws-cfnd. Deploy in the organization management account
+  with SERVICE_CONTROL_POLICY enabled on the organization root (see
+  enable_org_features.py).
+
+Parameters:
+  PolicyName:
+    Type: String
+    Default: org-guardrails
+    Description: Name of the service control policy.
+
+  HomeRegions:
+    Type: CommaDelimitedList
+    Default: us-east-1,us-east-2
+    Description: Regions in which actions remain permitted.
+
+  BedrockRegions:
+    Type: CommaDelimitedList
+    Default: us-*
+    Description: >-
+      Regions in which Bedrock actions remain permitted, as StringNotLike
+      patterns. Wider than HomeRegions because model availability and
+      cross-region inference profiles vary by region.
+
+  TargetIds:
+    Type: CommaDelimitedList
+    Description: >-
+      Root, OU, and/or account IDs to attach the policy to
+      (e.g. r-abcd,ou-abcd-11111111,123456789012).
+
+Resources:
+  OrgGuardrails:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: !Ref PolicyName
+      Type: SERVICE_CONTROL_POLICY
+      Description: Baseline org guardrails (deny leave org, deny root user, region lock).
+      TargetIds: !Ref TargetIds
+      Content: ./scps/org-guardrails
+
+Outputs:
+  PolicyId:
+    Description: ID of the created service control policy.
+    Value: !Ref OrgGuardrails
+  PolicyArn:
+    Description: ARN of the created service control policy.
+    Value: !GetAtt OrgGuardrails.Arn
